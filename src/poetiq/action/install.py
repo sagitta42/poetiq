@@ -131,13 +131,19 @@ class InstallAction(BaseSplitPoetiqAction):
                 pip_package.source is not None or pip_package.version is not None
             ), f"neither source nor version in pip freeze info on {dual_package.name}"
 
-            install_source_package = self.package_map[install_source][dual_package.name]
+            install_source_package = self.package_map[install_source].get(
+                dual_package.name, None
+            )
             logg.debug(f"{install_source} package: {install_source_package}")
 
-            logg.debug(
-                f"{install_source_package.source_str} VS {pip_package.source_str}"
+            package_source = (
+                None
+                if install_source_package is None
+                else install_source_package.source_str
             )
-            if install_source_package.source_str == pip_package.source_str:
+            logg.debug(f"{package_source} VS {pip_package.source_str}")
+
+            if install_source_package is None or install_source_package.source_str == pip_package.source_str:
                 continue
 
             logg.info(
