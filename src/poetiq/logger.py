@@ -65,7 +65,8 @@ class LevelFormatter(logging.Formatter):
 
 
 class Logger:
-    def __init__(self, log_level=logging.INFO):
+    def __init__(self, name: str = "poetiq_logger", log_level=logging.INFO):
+        self.name = name
         self.log_level = log_level
 
         self._logger = logging.getLogger(__name__)
@@ -90,6 +91,8 @@ class Logger:
 
         self._logger.setLevel(log_level)
         self._logger.propagate = False
+
+        self._file_handlers: dict[Path, logging.FileHandler] = {}
 
     def info(
         self,
@@ -133,10 +136,31 @@ class Logger:
         return self.log_level == logging.DEBUG
 
     def set_log_file(self, filepath: Path):
+        """
+        Set log to file in given path.
+        """
         file_handler = logging.FileHandler(filepath)
         file_handler.setFormatter(self._formatter)
         file_handler.setLevel(logging.INFO)
+        self.info(f"Setting log file in {filepath} for logger {self.name}", poetiq=True)
         self._logger.addHandler(file_handler)
+        self._file_handlers[filepath] = file_handler
+
+    def detach_log_file(self, filepath: Path):
+        """
+        Detach log from file in given path.
+        """
+        file_handler = self._file_handlers.get(filepath, None)
+        if file_handler is None:
+            self.warning(
+                f"Log file {filepath} has not been used as file handler; nothing to detach"
+            )
+            return
+
+        self._logger.removeHandler(file_handler)
+        self._file_handlers.pop(filepath)
+        self.info(f"Log file in {filepath} has been detached from logger", poetiq=True)
+
 
     def _log(self, level, message: Any):
         """
