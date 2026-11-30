@@ -1,3 +1,5 @@
+from contextlib import contextmanager
+from contextvars import ContextVar
 import enum
 import inspect
 import logging
@@ -65,11 +67,11 @@ class LevelFormatter(logging.Formatter):
 
 
 class Logger:
-    def __init__(self, name: str = "poetiq_logger", log_level=logging.INFO):
+    def __init__(self, name: str, log_level=logging.INFO):
         self.name = name
         self.log_level = log_level
 
-        self._logger = logging.getLogger(__name__)
+        self._logger = logging.getLogger(name)
 
         full_format = "%(asctime)s [%(levelname)s] %(classname)s.%(funcName)s:%(lineno)d - %(message)s"
         short_format = "[%(levelname)s] %(classname)s - %(message)s"
@@ -161,7 +163,6 @@ class Logger:
         self._file_handlers.pop(filepath)
         self.info(f"Log file in {filepath} has been detached from logger", poetiq=True)
 
-
     def _log(self, level, message: Any):
         """
         Common log interface for info/error/warning/debug.
@@ -193,11 +194,58 @@ class Logger:
             return frame.f_locals["cls"].__name__
         return frame.f_globals.get("__name__", "-")
 
+    @classmethod
+    def from_env(cls, name: str = "poetiq") -> "Logger":
+        # NOTE: dotenv_values() in some cases yielded empty .env for unexplained reason
+        env_config = dotenv_values(Path.cwd() / ".env")
+        is_debug = env_config.get("DEBUG_POETIQ", "").lower() in ("true", "1")
+        ret = cls(name, log_level=logging.DEBUG if is_debug else logging.INFO)
+        return ret
 
-# NOTE: dotenv_values() in some cases yielded empty .env for unexplained reason
-env_config = dotenv_values(Path.cwd() / ".env")
-is_debug = env_config.get("DEBUG_POETIQ", "").lower() in ("true", "1")
-logg = Logger(log_level=logging.DEBUG if is_debug else logging.INFO)
+
+_default = Logger.from_env()
+_current: ContextVar[Logger] = ContextVar("poetiq_logger", default=_default)
+
+
+class LoggerProxy:
+    """
+    Replaces default logger.
+
+    Usage:
+
+    with use_logger(logger):
+        ...
+
+    where logger is an instance of Logger.
+    NOTE: make sure to use a different name (symptom: doubled logs)
+    """
+
+    def __getattr__(self, name):
+        return getattr(_current.get(), name)
+
+
+logg = LoggerProxy()
+
+
+@contextmanager
+def use_logger(logger: Logger):
+    """
+    Replaces default logger.
+
+    Usage:
+
+    with use_logger(logger):
+        ...
+
+    where logger is an instance of Logger.
+    NOTE: make sure to use a different name (symptom: doubled logs)
+    """
+    token = _current.set(logger)
+    try:
+        yield logger
+    finally:
+        _current.reset(token)
+
 
 if __name__ == "__main__":
     from pydantic_parse import ArgField, ArgModel, PydanticArgParser
