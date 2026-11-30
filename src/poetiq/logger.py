@@ -21,6 +21,7 @@ class AnsiColor(enum.StrEnum):
     yellow = "33"
     white = "37"
     lila = "91"
+    none = ""
 
     def apply(self, message: Any, bold: bool = False) -> str:
         """
@@ -112,7 +113,7 @@ class Logger:
         elif header:
             color = AnsiColor.green
         else:
-            color = AnsiColor.white
+            color = AnsiColor.none
 
         return self._log(logging.INFO, color.apply(message, header))
 
